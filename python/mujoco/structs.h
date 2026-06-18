@@ -492,6 +492,7 @@ class MjWrapper<raw::MjModel> : public WrapperBase<raw::MjModel> {
 
   // Takes ownership of the raw mjModel pointer.
   explicit MjWrapper(raw::MjModel* ptr);
+  MjWrapper(raw::MjModel* ptr, pybind11::handle owner);
 
   ~MjWrapper();
 
@@ -520,6 +521,8 @@ class MjWrapper<raw::MjModel> : public WrapperBase<raw::MjModel> {
       MjVfs* vfs = nullptr);
 
   static MjWrapper WrapRawModel(raw::MjModel* m);
+  static MjWrapper WrapBorrowedRawModel(raw::MjModel* m,
+                                        pybind11::handle owner);
 
   static constexpr char kFromRawPointer[] =
       "__MUJOCO_STRUCTS_MJMODELWRAPPER_LOOKUP";
@@ -653,6 +656,7 @@ class MjWrapper<raw::MjData>: public WrapperBase<raw::MjData> {
   // Internal constructor which takes ownership of given mjData pointer.
   // Used for deserialization and recompile.
   explicit MjWrapper(MjModelWrapper* model, raw::MjData* d);
+  MjWrapper(MjModelWrapper* model, raw::MjData* d, pybind11::handle owner);
 
   ~MjWrapper();
 

@@ -259,6 +259,27 @@ MjModelWrapper::MjWrapper(raw::MjModel* ptr)
   }
 }
 
+MjModelWrapper::MjWrapper(raw::MjModel* ptr, py::handle owner)
+    : WrapperBase(ptr, owner),
+      opt(&ptr->opt, owner_),
+      vis(&ptr->vis, owner_),
+      stat(&ptr->stat, owner_) MJMODEL_POINTERS,
+      text_data_bytes(ptr->text_data, ptr->ntextdata),
+      names_bytes(ptr->names, ptr->nnames),
+      paths_bytes(ptr->paths, ptr->npaths),
+      indexer_(ptr, owner_) {
+  bool is_newly_inserted = false;
+  {
+    py::gil_scoped_acquire gil;
+    is_newly_inserted = MjModelRawPointerMap().insert({ptr_, this}).second;
+  }
+  if (!is_newly_inserted) {
+    throw UnexpectedError(
+        "MjModelWrapper(mjModel*, owner): MjModelRawPointerMap already "
+        "contains this raw mjModel*");
+  }
+}
+
 MjModelWrapper::MjWrapper(MjModelWrapper&& other)
     : WrapperBase(other.ptr_, other.owner_),
       opt(&ptr_->opt, owner_),
@@ -452,6 +473,11 @@ MjModelWrapper MjModelWrapper::LoadXML(
 
 MjModelWrapper MjModelWrapper::WrapRawModel(raw::MjModel* m) {
   return MjModelWrapper(m);
+}
+
+MjModelWrapper MjModelWrapper::WrapBorrowedRawModel(raw::MjModel* m,
+                                                    py::handle owner) {
+  return MjModelWrapper(m, owner);
 }
 
 py::tuple RecompileSpec(raw::MjSpec* spec, const MjModelWrapper& old_m,
@@ -795,6 +821,38 @@ MjDataWrapper::MjWrapper(MjModelWrapper* model, raw::MjData* d)
   if (!is_newly_inserted) {
     throw UnexpectedError(
         "MjDataRawPointerMap already contains this raw mjData*");
+  }
+}
+
+MjDataWrapper::MjWrapper(MjModelWrapper* model, raw::MjData* d,
+                         py::handle owner)
+    : WrapperBase(d, owner),
+#undef MJ_M
+#define MJ_M(x) model->get()->x
+#define X(dtype, var, dim0, dim1) \
+  var(InitPyArray(X_ARRAY_SHAPE(model->get()->dim0, dim1), ptr_->var, owner_)),
+      MJDATA_POINTERS
+#undef MJ_M
+#define MJ_M(x) (x)
+#undef X
+
+      contact(MjContactList(ptr_->contact, NConMax(ptr_), &ptr_->ncon, owner_)),
+
+#define X(dtype, var, dim0, dim1) var(InitPyArray(ptr_->var, owner_)),
+      MJDATA_VECTOR
+#undef X
+      model_(model),
+      model_ref_(py::cast(model_)),
+      indexer_(ptr_, model_->get(), owner_) {
+  bool is_newly_inserted = false;
+  {
+    py::gil_scoped_acquire gil;
+    is_newly_inserted = MjDataRawPointerMap().insert({ptr_, this}).second;
+  }
+  if (!is_newly_inserted) {
+    throw UnexpectedError(
+        "MjDataWrapper(mjModel*, mjData*, owner): MjDataRawPointerMap already "
+        "contains this raw mjData*");
   }
 }
 

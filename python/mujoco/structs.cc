@@ -310,6 +310,13 @@ PYBIND11_MODULE(_structs, m) {
     return MjModelWrapper::WrapRawModel(reinterpret_cast<raw::MjModel*>(addr));
   });
   mjModel.def_static(
+      "_from_external_ptr",
+      [](uintptr_t addr, py::handle owner) {
+        return MjModelWrapper::WrapBorrowedRawModel(
+            reinterpret_cast<raw::MjModel*>(addr), owner);
+      },
+      py::arg("model_addr"), py::arg("owner"));
+  mjModel.def_static(
       "from_xml_path", MjModelWrapper::LoadXMLFile, py::arg("filename"),
       py::arg_v("assets", py::none()), py::arg("vfs") = py::none(),
       py::doc(
@@ -736,6 +743,27 @@ This is useful for example when the MJB is not available as a file on disk.)"));
   mjData.def_property_readonly("_address", [](const MjDataWrapper& d) {
     return reinterpret_cast<std::uintptr_t>(d.get());
   });
+  mjData.def_static(
+      "_from_external_ptr",
+      [](MjModelWrapper* model, uintptr_t addr, py::handle owner) {
+        if (!model) {
+          throw py::type_error("MjModel cannot be None");
+        }
+        return MjDataWrapper(model, reinterpret_cast<raw::MjData*>(addr),
+                             owner);
+      },
+      py::arg("model"), py::arg("data_addr"), py::arg("owner"));
+  m.def(
+      "_from_external_model_data",
+      [](uintptr_t model_addr, uintptr_t data_addr, py::handle owner) {
+        py::object model = py::cast(MjModelWrapper::WrapBorrowedRawModel(
+            reinterpret_cast<raw::MjModel*>(model_addr), owner));
+        return py::make_tuple(
+            model, MjDataWrapper(model.cast<MjModelWrapper*>(),
+                                 reinterpret_cast<raw::MjData*>(data_addr),
+                                 owner));
+      },
+      py::arg("model_addr"), py::arg("data_addr"), py::arg("owner"));
   mjData.def_property_readonly(
       "model", [](const MjDataWrapper& d) { return &d.model(); });
   mjData.def("__copy__",
